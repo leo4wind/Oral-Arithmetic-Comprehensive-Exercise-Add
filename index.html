@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>口算生成器-自定义行距版</title>
+    <style>
+        /* 基础重置 */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        @page { size: A4; margin: 0; }
+        
+        body { font-family: "Microsoft YaHei", sans-serif; background: #f0f0f0; }
+
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; }
+            .page-container { padding-top: 0 !important; }
+            .page { 
+                margin: 0 !important; 
+                box-shadow: none !important;
+                break-after: page; 
+                border: none !important;
+            }
+        }
+
+        /* 导航栏 */
+        .controls { 
+            position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+            background: #fff; padding: 10px; border-bottom: 2px solid #333; 
+            text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .config-item { display: inline-flex; align-items: center; gap: 5px; margin: 0 10px; font-size: 14px; }
+        .config-item input { width: 45px; padding: 3px; border: 1px solid #ccc; text-align: center; }
+
+        .page-container { padding-top: 90px; } 
+
+        /* A4 纸张模拟 */
+        .page { 
+            width: 210mm; 
+            padding: 10mm 15mm; 
+            margin: 0 auto; 
+            background: white; 
+            position: relative;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+
+        /* 标题行 */
+        .title-row { 
+            display: flex; justify-content: space-between; align-items: flex-end;
+            border-bottom: 2px solid #000; padding-bottom: 4px;
+            margin-bottom: 5px; margin-top: -2mm; 
+        }
+        .title-row h1 { font-size: 22px; margin: 0; line-height: 1.2; }
+        .title-row .info { font-size: 14px; color: #000; }
+        
+        /* 栏目样式 */
+        .section-title { 
+            background: #f0f0f0; padding: 3px 10px; font-weight: bold; 
+            margin-top: 10px; display: flex; justify-content: space-between; 
+            font-size: 13px; border-left: 4px solid #000; 
+        }
+
+        /* 动态网格间距 */
+        .grid { 
+            display: grid; 
+            grid-template-columns: repeat(4, 1fr); 
+            gap: var(--row-gap, 12px) 10px; /* 使用变量控制行间距 */
+            padding: 10px 0; 
+        }
+        .grid-wide { grid-template-columns: repeat(3, 1fr); gap: var(--row-gap, 12px) 15px; }
+        
+        .item { font-size: 18px; white-space: nowrap; font-family: Consolas, "Courier New", monospace; }
+        
+        .footer { text-align: center; font-size: 11px; color: #999; margin-top: 20px; padding-bottom: 10px; }
+        
+        button { background: #333; color: white; border: none; padding: 6px 15px; border-radius: 4px; cursor: pointer; }
+        button.print-btn { background: #28a745; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="controls no-print">
+    <div class="config-item">范围: <input type="number" id="range" value="20"></div>
+    <div class="config-item">页数: <input type="number" id="pageCount" value="10"></div>
+    <div class="config-item">行间距(px): <input type="number" id="rowGap" value="12"></div>
+    <button onclick="generatePages()">生成预览</button>
+    <button class="print-btn" onclick="window.print()">确认打印</button>
+</div>
+
+<div id="print-area" class="page-container"></div>
+
+<script>
+    const CONFIG_KEY = 'math_config_spacing_v4';
+
+    function save() {
+        localStorage.setItem(CONFIG_KEY, JSON.stringify({
+            range: document.getElementById('range').value,
+            pageCount: document.getElementById('pageCount').value,
+            rowGap: document.getElementById('rowGap').value
+        }));
+    }
+
+    function load() {
+        const data = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
+        if(data.range) document.getElementById('range').value = data.range;
+        if(data.pageCount) document.getElementById('pageCount').value = data.pageCount;
+        if(data.rowGap) document.getElementById('rowGap').value = data.rowGap;
+    }
+
+    const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+    function genSimple(max) {
+        if (Math.random() > 0.5) {
+            let a = rand(1, max - 1), b = rand(1, max - a); return `${a} + ${b} = `;
+        } else {
+            let a = rand(2, max), b = rand(1, a - 1); return `${a} - ${b} = `;
+        }
+    }
+
+    function genMulti(max, type) {
+        let a, b, c;
+        if (type === 'add') {
+            a = rand(1, max-2); b = rand(1, max-a-1); c = rand(1, max-a-b); return `${a} + ${b} + ${c} = `;
+        } else if (type === 'sub') {
+            a = rand(5, max); b = rand(1, a-2); c = rand(1, a-b-1); return `${a} - ${b} - ${c} = `;
+        } else {
+            a = rand(5, max); b = rand(1, a-1); let res = a - b;
+            c = rand(1, max - res); return `${a} - ${b} + ${c} = `;
+        }
+    }
+
+    function genEquation(max) {
+        let type = rand(1, 3);
+        if (type === 1) { 
+            let b = rand(1, Math.floor(max/2)), c = rand(1, Math.floor(max/2));
+            return `( &nbsp; ) - ${rand(1, max - (b+c))} = ${b} + ${c}`;
+        } else if (type === 2) {
+            let b = rand(5, max), c = rand(1, b-1), rv = b - c;
+            return `${rand(1, Math.max(1, rv - 1))} + ( &nbsp; ) = ${b} - ${c}`;
+        } else {
+            let a = rand(5, max), b = rand(1, a-1), rv = a - b;
+            return `${a} - ${b} = ( &nbsp; ) + ${rand(1, Math.max(1, rv - 1))}`;
+        }
+    }
+
+    function generatePages() {
+        save();
+        const range = parseInt(document.getElementById('range').value);
+        const pCount = parseInt(document.getElementById('pageCount').value);
+        const rowGap = document.getElementById('rowGap').value + 'px';
+        const container = document.getElementById('print-area');
+        
+        // 设置动态 CSS 变量
+        document.documentElement.style.setProperty('--row-gap', rowGap);
+        
+        container.innerHTML = '';
+
+        for (let p = 1; p <= pCount; p++) {
+            const html = `
+                <div class="page">
+                    <div class="title-row">
+                        <h1>${range}以内口算综合练习</h1>
+                        <div class="info">____月____日 &nbsp; 用时：____分____秒</div>
+                    </div>
+                    
+                    <div class="section-title"><span>加减法 (10题)</span><span>错题：____</span></div>
+                    <div class="grid">${Array(10).fill(0).map(()=>`<div class="item">${genSimple(range)}</div>`).join('')}</div>
+                    
+                    <div class="section-title"><span>连加 (10题)</span><span>错题：____</span></div>
+                    <div class="grid">${Array(10).fill(0).map(()=>`<div class="item">${genMulti(range, 'add')}</div>`).join('')}</div>
+                    
+                    <div class="section-title"><span>连减 (10题)</span><span>错题：____</span></div>
+                    <div class="grid">${Array(10).fill(0).map(()=>`<div class="item">${genMulti(range, 'sub')}</div>`).join('')}</div>
+                    
+                    <div class="section-title"><span>加减混合 (10题)</span><span>错题：____</span></div>
+                    <div class="grid">${Array(10).fill(0).map(()=>`<div class="item">${genMulti(range, 'mix')}</div>`).join('')}</div>
+                    
+                    <div class="section-title"><span>算式填空 (10题)</span><span>错题：____</span></div>
+                    <div class="grid grid-wide">${Array(10).fill(0).map(()=>`<div class="item">${genEquation(range)}</div>`).join('')}</div>
+                    
+                    <div class="footer">第 ${p} 页 / 共 ${pCount} 页</div>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', html);
+        }
+    }
+    
+    load();
+    generatePages();
+</script>
+</body>
+</html>
